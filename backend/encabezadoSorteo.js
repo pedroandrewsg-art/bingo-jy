@@ -10,7 +10,7 @@
 // en emoji: 1️⃣0️⃣), y el color del cartón no se menciona.
 
 // Nombre del bingo (el de este sistema; cada sistema define el suyo acá).
-const NOMBRE_BINGO = "Bingo JY";
+const NOMBRE_BINGO = 'Bingo JY';
 
 const EMOJI_DIGITS = ['0️⃣', '1️⃣', '2️⃣', '3️⃣', '4️⃣', '5️⃣', '6️⃣', '7️⃣', '8️⃣', '9️⃣'];
 
@@ -56,6 +56,9 @@ function armarEncabezado(sorteo, figuras) {
   // en vez de dejar la figura sin premio al lado.
   const textoPremio = (f) => {
     if (sorteo.modo_premio !== 'sin_premio') {
+      // Por porcentaje: SIEMPRE el monto máximo en bolívares (lo que sería con todas las cartas vendidas), "hasta Bs X",
+      // en vez del porcentaje y sin cambiar a medida que se vende.
+      if (sorteo.modo_premio === 'porcentaje' && f.premioMax > 0) return `hasta ${montoNormal(f.premioMax)}`;
       if (f.premio > 0) return montoNormal(f.premio);
       if (sorteo.modo_premio === 'porcentaje' && f.porcentaje > 0) return `${f.porcentaje}% del premio`;
     }
