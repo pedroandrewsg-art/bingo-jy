@@ -94,10 +94,106 @@ app.get('/uploads/sound/:categoria/:filename', async (req, res) => {
   }
 });
 
+const frontendDir = path.join(__dirname, '../frontend');
+const fallbackLogoFile = path.join(frontendDir, 'logo.png');
+
+function escapeHtmlAttr(val) {
+  return String(val || '')
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function getPublicOrigin(req) {
+  const xfProto = (req.get('x-forwarded-proto') || '').split(',')[0].trim().toLowerCase();
+  const hostHeader = req.get('host') || 'localhost';
+  const isLocal = /^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(hostHeader);
+  const proto = xfProto || (isLocal ? req.protocol : 'https');
+  return `${proto}://${hostHeader}`;
+}
+
+function getActiveLogoPath() {
+  try {
+    const db = require('./db');
+    const fila = db.prepare("SELECT value FROM settings WHERE key = 'logo_path'").get();
+    return (fila && fila.value) ? fila.value.trim() : '';
+  } catch (e) {
+    return '';
+  }
+}
+
+// Sirve siempre el logo actual configurado en el panel (desde disco local o R2) en
+// /logo.png y /favicon.ico, con respaldo en frontend/logo.png (Bingo JY). Así ningún
+// navegador, acceso directo, notificación o caché de enlace muestra un logo viejo.
+async function serveActiveLogo(req, res) {
+  const logoPath = getActiveLogoPath();
+  if (logoPath.startsWith('/uploads/logo/')) {
+    const filename = path.basename(logoPath);
+    if (filename && filename === logoPath.slice('/uploads/logo/'.length)) {
+      const localFile = path.join(uploadsDir, 'logo', filename);
+      if (fs.existsSync(localFile)) {
+        res.set('Cache-Control', 'no-cache');
+        return res.sendFile(localFile);
+      }
+      try {
+        const obj = await r2.send(new GetObjectCommand({ Bucket: BUCKET, Key: `logo/${filename}` }));
+        res.set('Content-Type', obj.ContentType || 'image/png');
+        res.set('Cache-Control', 'no-cache');
+        return obj.Body.pipe(res);
+      } catch (e) {
+        // Si R2 falla o no está configurado, cae al logo estático de Bingo JY.
+      }
+    }
+  }
+  res.set('Cache-Control', 'no-cache');
+  return res.sendFile(fallbackLogoFile);
+}
+
+app.get(['/logo.png', '/favicon.ico'], serveActiveLogo);
+
+// Sirve la página principal inyectando el logo configurado (favicon, vista previa
+// Open Graph para WhatsApp/Facebook y logo inicial en JS sin parpadeo).
+function serveIndexHtml(req, res) {
+  try {
+    const db = require('./db');
+    const logoConfig = getActiveLogoPath();
+    const logoRel = logoConfig || '/logo.png';
+    const subRow = db.prepare("SELECT value FROM settings WHERE key = 'login_subtitle'").get();
+    const subtitle = (subRow && subRow.value && subRow.value.trim()) || 'Consulta tus cartas y juégalas en Bingo JY.';
+    const origin = getPublicOrigin(req);
+    const logoAbs = logoRel.startsWith('http') ? logoRel : origin + logoRel;
+    const pageUrl = origin + req.originalUrl;
+    const safeLogoRel = escapeHtmlAttr(logoRel);
+    const safeLogoAbs = escapeHtmlAttr(logoAbs);
+    const safeDesc = escapeHtmlAttr(subtitle);
+    const safeUrl = escapeHtmlAttr(pageUrl);
+    const logoJson = JSON.stringify(logoConfig).replace(/</g, '\\u003c');
+
+    const html = fs.readFileSync(path.join(frontendDir, 'index.html'), 'utf8')
+      .replace('<meta name="description" content="Consulta tus cartas y juégalas en Bingo JY." />', () => `<meta name="description" content="${safeDesc}" />`)
+      .replace('<link rel="icon" href="/logo.png" />', () => `<link rel="icon" href="${safeLogoRel}" />`)
+      .replace('<link rel="apple-touch-icon" href="/logo.png" />', () => `<link rel="apple-touch-icon" href="${safeLogoRel}" />`)
+      .replace('<meta property="og:description" content="Consulta tus cartas y juégalas en Bingo JY." />', () => `<meta property="og:description" content="${safeDesc}" />`)
+      .replace('<meta property="og:image" content="/logo.png" />', () => `<meta property="og:image" content="${safeLogoAbs}" />`)
+      .replace('<meta property="og:url" content="/" />', () => `<meta property="og:url" content="${safeUrl}" />`)
+      .replace('<meta name="twitter:description" content="Consulta tus cartas y juégalas en Bingo JY." />', () => `<meta name="twitter:description" content="${safeDesc}" />`)
+      .replace('<meta name="twitter:image" content="/logo.png" />', () => `<meta name="twitter:image" content="${safeLogoAbs}" />`)
+      .replace('window.__BINGO_INITIAL_LOGO__ = "";', () => `window.__BINGO_INITIAL_LOGO__ = ${logoJson};`);
+
+    res.set('Cache-Control', 'no-cache').type('html').send(html);
+  } catch (e) {
+    res.set('Cache-Control', 'no-cache').sendFile(path.join(frontendDir, 'index.html'));
+  }
+}
+
+app.get(['/', '/index.html'], serveIndexHtml);
+
 // La página y su código (index.html, app.js...) se sirven con "no-cache": el navegador siempre pregunta si hay
 // una versión nueva (si no cambió, el servidor responde 304 sin reenviar nada). Sin esto, el celular podía
 // quedarse con un app.js viejo en caché después de una actualización.
-app.use(express.static(path.join(__dirname, '../frontend'), {
+app.use(express.static(frontendDir, {
+  index: false,
   setHeaders(res, filePath) {
     if (/\.(html|js|css)$/.test(filePath)) res.set('Cache-Control', 'no-cache');
   },
@@ -109,9 +205,8 @@ app.use(express.static(path.join(__dirname, '../frontend'), {
 app.get('/grupo', (req, res) => {
   try {
     const db = require('./db');
-    const fila = db.prepare("SELECT value FROM settings WHERE key = 'logo_path'").get();
-    const logo = (fila && fila.value) || '/logo.png';
-    const host = 'https://' + req.get('host');
+    const logo = getActiveLogoPath() || '/logo.png';
+    const host = getPublicOrigin(req);
     // El botón lleva al grupo que el admin puso en Configuración (link del grupo de WhatsApp),
     // con respaldo en el enlace actual de Bingo JY para no romper anuncios activos.
     const filaLink = db.prepare("SELECT value FROM settings WHERE key = 'whatsapp_link'").get();
@@ -121,10 +216,10 @@ app.get('/grupo', (req, res) => {
     const html = fs.readFileSync(path.join(__dirname, 'paginas/grupo.html'), 'utf8')
       .replace(/__LINK__/g, link.replace(/&/g, '&amp;').replace(/"/g, ''))
       .replace(/__NOTA__/g, 'Se abre WhatsApp y entras directo al grupo')
-      .replace(/__LOGO_ABS__/g, logo.startsWith('http') ? logo : host + logo)
-      .replace(/__LOGO__/g, logo)
-      .replace(/__URL__/g, host + '/grupo');
-    res.set('Cache-Control', 'public, max-age=300').type('html').send(html);
+      .replace(/__LOGO_ABS__/g, escapeHtmlAttr(logo.startsWith('http') ? logo : host + logo))
+      .replace(/__LOGO__/g, escapeHtmlAttr(logo))
+      .replace(/__URL__/g, escapeHtmlAttr(host + '/grupo'));
+    res.set('Cache-Control', 'no-cache').type('html').send(html);
   } catch (e) {
     res.status(500).send('No se pudo cargar la página');
   }
