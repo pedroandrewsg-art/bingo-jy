@@ -2397,6 +2397,7 @@ function SettingsProvider({ children }) {
   function refreshLogo() {
     return apiFetch('/settings/public').then((d) => {
       setLogoUrl(d.logoUrl || '');
+      try { window.__BINGO_LOGO_URL__ = d.logoUrl || ''; } catch (e) {}
       setCartonFondoUrl(d.cartonFondoUrl || '');
       setCardTheme(d.cardTheme || DEFAULT_CARD_THEME);
       setCardShape(d.cardShape || 'circulo');
@@ -2407,6 +2408,7 @@ function SettingsProvider({ children }) {
   }
   useEffect(() => { if (token) refresh(); }, [token]);
   useEffect(refreshLogo, []);
+  useEffect(() => { try { if (logoUrl) window.__BINGO_LOGO_URL__ = logoUrl; } catch (e) {} }, [logoUrl]);
   useEffect(() => {
     const href = logoUrl || '/logo.png';
     document.querySelectorAll('link[rel="icon"], link[rel="apple-touch-icon"]').forEach((el) => {
@@ -3430,6 +3432,36 @@ function cargarImagenCanvas(uri) {
     const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = uri;
   });
 }
+
+function dibujarLogoEnCasilla(ctx, logoImg, x, y, cell, formaFn) {
+  if (!logoImg) return false;
+  const iw = logoImg.naturalWidth || logoImg.width || 0;
+  const ih = logoImg.naturalHeight || logoImg.height || 0;
+  if (!iw || !ih) return false;
+  const lado = Math.min(iw, ih);
+  const sx = (iw - lado) / 2;
+  const sy = (ih - lado) / 2;
+  ctx.save();
+  formaFn();
+  ctx.clip();
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(x, y, cell, cell);
+  ctx.drawImage(logoImg, sx, sy, lado, lado, x, y, cell, cell);
+  ctx.restore();
+  return true;
+}
+function cargarLogoParaCanvas(urlOpcional) {
+  const src = urlOpcional || (typeof window !== 'undefined' && window.__BINGO_LOGO_URL__) || '/logo.png';
+  const cargar = (u) => new Promise((ok) => {
+    if (!u) { ok(null); return; }
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => ok(img);
+    img.onerror = () => ok(null);
+    img.src = u;
+  });
+  return cargar(src).then((img) => img || (src !== '/logo.png' ? cargar('/logo.png') : null));
+}
 function dibujarCartonTematico(ctx, carton, letra, x0, y0, T) {
   const m = MEDIDAS_CARTON_PNG;
   const { w, h } = medidasCartonPNG();
@@ -3496,11 +3528,18 @@ function dibujarCartonTematico(ctx, carton, letra, x0, y0, T) {
     const bolita = (marcada || val === null) && redondo;
     const forma = () => { if (bolita) { ctx.beginPath(); ctx.arc(cx, cy, m.cell / 2 - 1, 0, Math.PI * 2); } else rectRedondeado(ctx, x, y, m.cell, m.cell, plano ? 8 : 14); };
     if (val === null) {
-      forma();
-      if (plano) { ctx.fillStyle = '#0f172a'; ctx.fill(); ctx.fillStyle = '#cbd5e1'; ctx.font = '800 20px ' + T.fuente; ctx.fillText('LIBRE', cx, cy); return; }
-      const gl = ctx.createLinearGradient(x, y, x + m.cell, y + m.cell); gl.addColorStop(0, tema.headerColores[0]); gl.addColorStop(1, tema.bordeColor);
-      ctx.fillStyle = gl; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.stroke();
-      ctx.fillStyle = '#ffffff'; ctx.font = '700 ' + Math.round(m.cell * 0.5) + 'px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif'; ctx.fillText(tema.libre || '★', cx, cy + 2);
+      ctx.save();
+      if (dibujarLogoEnCasilla(ctx, T.logoImg, x, y, m.cell, forma)) {
+        forma(); ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.stroke();
+      } else if (plano) {
+        forma(); ctx.fillStyle = '#0f172a'; ctx.fill(); ctx.fillStyle = '#cbd5e1'; ctx.font = '800 20px ' + T.fuente; ctx.fillText('LIBRE', cx, cy);
+      } else {
+        forma();
+        const gl = ctx.createLinearGradient(x, y, x + m.cell, y + m.cell); gl.addColorStop(0, tema.headerColores[0]); gl.addColorStop(1, tema.bordeColor);
+        ctx.fillStyle = gl; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.stroke();
+        ctx.fillStyle = '#ffffff'; ctx.font = '700 ' + Math.round(m.cell * 0.5) + 'px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif'; ctx.fillText(tema.libre || '★', cx, cy + 2);
+      }
+      ctx.restore();
     } else if (marcada) {
       forma();
       const gm = ctx.createLinearGradient(x, y, x + m.cell, y + m.cell); gm.addColorStop(0, hexMarca[0]); gm.addColorStop(1, hexMarca[1]);
@@ -3527,7 +3566,7 @@ async function descargarCartaPNG(cartones, grupo, sorteoColor, opciones = {}) {
   const LETRAS = ['A', 'B', 'C', 'D'];
   try { await Promise.all([document.fonts.load('800 30px Rajdhani'), document.fonts.load('600 30px Rajdhani')]); } catch (e) { /* letra por defecto */ }
   const tema = CARD_THEMES[opciones.temaId] || CARD_THEMES[DEFAULT_CARD_THEME];
-  const T = { tema, forma: opciones.forma, fuente: 'Rajdhani, "Segoe UI", sans-serif', imagenFondo: tema.plano ? null : await cargarImagenCanvas(tema.cartonImagen) };
+  const T = { tema, forma: opciones.forma, fuente: 'Rajdhani, "Segoe UI", sans-serif', imagenFondo: tema.plano ? null : await cargarImagenCanvas(tema.cartonImagen), logoImg: await cargarLogoParaCanvas(opciones.logoUrl) };
   const { w: cardW, h: cardH } = medidasCartonPNG();
   const gap = 26; const margen = 30;
   const tituloH = (grupo != null ? 64 : 0) + (opciones.dueno ? 44 : 0);
