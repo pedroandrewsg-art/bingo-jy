@@ -54,7 +54,8 @@ function enviarRecordatorios() {
   if (!subs.length) return;
 
   const texto = getSetting('recordatorio_pago_texto') || 'Recuerde enviar el pago de sus cartones';
-  const payload = JSON.stringify({ title: '🎱 Bingo', body: texto });
+  const icon = getSetting('logo_path') || '/logo.png';
+  const payload = JSON.stringify({ title: '🎱 Bingo JY', body: texto, icon });
   const borrarSub = db.prepare('DELETE FROM push_subscripciones WHERE id = ?');
 
   subs.forEach((sub) => {

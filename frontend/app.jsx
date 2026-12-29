@@ -2377,7 +2377,7 @@ function SettingsProvider({ children }) {
   const { token } = useAuth();
   const [whatsappLink, setWhatsappLink] = useState('');
   const [whatsappPagoLink, setWhatsappPagoLink] = useState('');
-  const [logoUrl, setLogoUrl] = useState('');
+  const [logoUrl, setLogoUrl] = useState(() => (typeof window !== 'undefined' && window.__BINGO_INITIAL_LOGO__) || '');
   const [cartonFondoUrl, setCartonFondoUrl] = useState('');
   const [cardTheme, setCardTheme] = useState(DEFAULT_CARD_THEME);
   const [cardShape, setCardShape] = useState('circulo');
@@ -2407,6 +2407,12 @@ function SettingsProvider({ children }) {
   }
   useEffect(() => { if (token) refresh(); }, [token]);
   useEffect(refreshLogo, []);
+  useEffect(() => {
+    const href = logoUrl || '/logo.png';
+    document.querySelectorAll('link[rel="icon"], link[rel="apple-touch-icon"]').forEach((el) => {
+      el.setAttribute('href', href);
+    });
+  }, [logoUrl]);
 
   return (
     <SettingsContext.Provider value={{ whatsappLink, whatsappPagoLink, refresh, logoUrl, cartonFondoUrl, refreshLogo, cardTheme, cardShape, bloqueoCartonesPendientes, loginSubtitle, soundConfig }}>

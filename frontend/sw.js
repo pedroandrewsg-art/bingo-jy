@@ -6,13 +6,14 @@
 self.addEventListener('push', (event) => {
   let data = {};
   try { data = event.data ? event.data.json() : {}; } catch (e) { /* payload no-JSON, se ignora */ }
-  const title = data.title || '🎱 Bingo';
+  const title = data.title || '🎱 Bingo JY';
   const body = data.body || 'Recuerde enviar el pago de sus cartones';
+  const icon = data.icon || '/logo.png';
   event.waitUntil(
     self.registration.showNotification(title, {
       body,
-      icon: '/logo.png',
-      badge: '/logo.png',
+      icon,
+      badge: icon,
       // `tag` fijo: una notificación nueva reemplaza a la anterior en vez
       // de apilarse -- el recordatorio se repite cada minuto, nadie
       // necesita ver 10 copias del mismo aviso en la bandeja.
