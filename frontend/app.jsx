@@ -3562,7 +3562,7 @@ function dibujarCartonTematico(ctx, carton, letra, x0, y0, T) {
 // Descarga la carta completa como UNA sola imagen: si es un combo, dibuja todos sus cartones juntos (no se separan);
 // si es un solo cartón, esa carta es justamente ese cartón. Sale con el tema del sistema y con las marcas que tenga
 // puestas cada cartón (carton.marcados). opciones: { temaId, forma, dueno }.
-async function descargarCartaPNG(cartones, grupo, sorteoColor, opciones = {}) {
+async function generarCartaCanvas(cartones, grupo, sorteoColor, opciones = {}) {
   const LETRAS = ['A', 'B', 'C', 'D'];
   try { await Promise.all([document.fonts.load('800 30px Rajdhani'), document.fonts.load('600 30px Rajdhani')]); } catch (e) { /* letra por defecto */ }
   const tema = CARD_THEMES[opciones.temaId] || CARD_THEMES[DEFAULT_CARD_THEME];
@@ -3600,12 +3600,33 @@ async function descargarCartaPNG(cartones, grupo, sorteoColor, opciones = {}) {
     dibujarCartonTematico(ctx, c, cartones.length === 1 ? undefined : (c.letra || LETRAS[i]), x, y, T);
   });
 
+  return canvas;
+}
+
+async function descargarCartaPNG(cartones, grupo, sorteoColor, opciones = {}) {
+  const canvas = await generarCartaCanvas(cartones, grupo, sorteoColor, opciones);
   const a = document.createElement('a');
   a.href = canvas.toDataURL('image/png');
   a.download = grupo != null ? `carta-${grupo}.png` : `carton-${cartones[0].numero}.png`;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
+}
+
+async function copiarCartaPNG(cartones, grupo, sorteoColor, opciones = {}) {
+  if (!navigator.clipboard || typeof navigator.clipboard.write !== 'function' || typeof ClipboardItem === 'undefined') {
+    throw new Error('Este navegador no deja copiar la imagen; usa "Descargar".');
+  }
+  const blobPromise = generarCartaCanvas(cartones, grupo, sorteoColor, opciones).then(
+    (canvas) => new Promise((res, rej) => canvas.toBlob((b) => (b ? res(b) : rej(new Error('No se pudo generar la imagen'))), 'image/png'))
+  );
+  try {
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': blobPromise })]);
+  } catch (e) {
+    // Fallback para navegadores que no aceptan Promise dentro de ClipboardItem
+    const blob = await blobPromise;
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+  }
 }
 
 // Consulta pública de una carta/cartón: cualquiera que sepa el número puede
@@ -3773,6 +3794,21 @@ function ConsultaCartonesPanel({ onVolver, mostrarSala = true }) {
   const [sorteoNombre, setSorteoNombre] = useState(null);
   const [resultadosNombre, setResultadosNombre] = useState(null);
   const [personaElegida, setPersonaElegida] = useState(null);
+  const [copiandoClave, setCopiandoClave] = useState(null);
+  const [msgCopia, setMsgCopia] = useState(null);
+
+  async function copiarCarta(clave, cartones, grupo, sorteoColor, opciones = {}) {
+    setCopiandoClave(clave);
+    setMsgCopia(null);
+    try {
+      await copiarCartaPNG(cartones, grupo, sorteoColor, opciones);
+      setMsgCopia({ clave, texto: '✅ Imagen copiada. Pégala en el grupo de WhatsApp (Ctrl+V).', error: false });
+    } catch (e) {
+      setMsgCopia({ clave, texto: 'Este navegador no deja copiar la imagen; usa "Descargar".', error: true });
+    } finally {
+      setCopiandoClave(null);
+    }
+  }
   const [jugando, setJugando] = useState(false);
   const numeroBuscadoRef = useRef(''); // último valor efectivamente buscado (no el input en vivo, que puede diferir sin haber tocado "Consultar")
   const nombreBuscadoRef = useRef('');
@@ -3842,6 +3878,7 @@ function ConsultaCartonesPanel({ onVolver, mostrarSala = true }) {
   function cambiarMetodo(m) {
     setMetodo(m);
     setError('');
+    setMsgCopia(null);
     setResultado(null);
     setResultadosNombre(null);
     setPersonaElegida(null);
@@ -3851,6 +3888,7 @@ function ConsultaCartonesPanel({ onVolver, mostrarSala = true }) {
     setMarcasConsulta({});
     e.preventDefault();
     setError('');
+    setMsgCopia(null);
     setResultado(null);
     setLoading(true);
     numeroBuscadoRef.current = numero.trim();
@@ -3870,6 +3908,7 @@ function ConsultaCartonesPanel({ onVolver, mostrarSala = true }) {
     setMarcasConsulta({});
     e.preventDefault();
     setError('');
+    setMsgCopia(null);
     setResultadosNombre(null);
     setPersonaElegida(null);
     setLoading(true);
@@ -3978,13 +4017,28 @@ function ConsultaCartonesPanel({ onVolver, mostrarSala = true }) {
           {/* Sin descarga mientras esté bloqueado — el PNG se genera aparte
               del DOM (no hereda el blur), así que mostraría el cartón limpio. */}
           {!(bloqueoCartonesPendientes && resultado.cartones[0]?.estado === 'vendido') && (
-            <Button
-              variant="ghost"
-              className="w-full"
-              onClick={() => descargarCartaPNG(resultado.cartones.map(conMarcasConsulta), resultado.cartones[0].grupo, resultado.sorteo.color, { temaId: cardTheme, forma: cardShape, dueno: resultado.cartones[0].owner_nombre })}
-            >
-              ⬇ Descargar
-            </Button>
+            <div className="space-y-1.5">
+              <div className="grid grid-cols-2 gap-2">
+                <Button
+                  variant="ghost"
+                  className="w-full"
+                  onClick={() => descargarCartaPNG(resultado.cartones.map(conMarcasConsulta), resultado.cartones[0].grupo, resultado.sorteo.color, { temaId: cardTheme, forma: cardShape, dueno: resultado.cartones[0].owner_nombre })}
+                >
+                  ⬇ Descargar
+                </Button>
+                <Button
+                  variant="ghost"
+                  className="w-full"
+                  disabled={copiandoClave === ('resultado')}
+                  onClick={() => copiarCarta('resultado', resultado.cartones.map(conMarcasConsulta), resultado.cartones[0].grupo, resultado.sorteo.color, { temaId: cardTheme, forma: cardShape, dueno: resultado.cartones[0].owner_nombre })}
+                >
+                  {copiandoClave === ('resultado') ? 'Copiando…' : (msgCopia && msgCopia.clave === ('resultado') && !msgCopia.error ? '✅ Copiado' : '📋 Copiar')}
+                </Button>
+              </div>
+              {msgCopia && msgCopia.clave === ('resultado') && (
+                <div className={`text-xs text-center ${msgCopia.error ? 'text-amber-300' : 'text-emerald-300'}`}>{msgCopia.texto}</div>
+              )}
+            </div>
           )}
         </div>
       )}
@@ -4027,13 +4081,28 @@ function ConsultaCartonesPanel({ onVolver, mostrarSala = true }) {
                 ? <ComboCard grupo={g.grupo} color={g.cartones[0].color} cartones={g.cartones.map(conMarcasConsulta)} onCellClick={(c, n) => marcarConsulta(c, n)} compact={false} respetarBloqueo legible />
                 : <MiniCard carton={conMarcasConsulta(g.cartones[0])} onCellClick={(n) => marcarConsulta(g.cartones[0], n)} compact={false} respetarBloqueo legible />}
               {!(bloqueoCartonesPendientes && g.cartones[0]?.estado === 'vendido') && (
-                <Button
-                  variant="ghost"
-                  className="w-full"
-                  onClick={() => descargarCartaPNG(g.cartones.map(conMarcasConsulta), g.grupo, sorteoNombre.color, { temaId: cardTheme, forma: cardShape, dueno: personaElegida.nombre })}
-                >
-                  ⬇ Descargar
-                </Button>
+                <div className="space-y-1.5">
+                  <div className="grid grid-cols-2 gap-2">
+                    <Button
+                      variant="ghost"
+                      className="w-full"
+                      onClick={() => descargarCartaPNG(g.cartones.map(conMarcasConsulta), g.grupo, sorteoNombre.color, { temaId: cardTheme, forma: cardShape, dueno: personaElegida.nombre })}
+                    >
+                      ⬇ Descargar
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      className="w-full"
+                      disabled={copiandoClave === ('grupo-' + g.grupo)}
+                      onClick={() => copiarCarta('grupo-' + g.grupo, g.cartones.map(conMarcasConsulta), g.grupo, sorteoNombre.color, { temaId: cardTheme, forma: cardShape, dueno: personaElegida.nombre })}
+                    >
+                      {copiandoClave === ('grupo-' + g.grupo) ? 'Copiando…' : (msgCopia && msgCopia.clave === ('grupo-' + g.grupo) && !msgCopia.error ? '✅ Copiado' : '📋 Copiar')}
+                    </Button>
+                  </div>
+                  {msgCopia && msgCopia.clave === ('grupo-' + g.grupo) && (
+                    <div className={`text-xs text-center ${msgCopia.error ? 'text-amber-300' : 'text-emerald-300'}`}>{msgCopia.texto}</div>
+                  )}
+                </div>
               )}
             </div>
           ))}
