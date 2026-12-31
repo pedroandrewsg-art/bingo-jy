@@ -3063,6 +3063,35 @@ function NumberBoard75({ marcadosGlobal, cercaGlobal, onToggle, compact = true, 
 // Tablero del admin para cantar números (1-75): toggle horizontal/vertical (se recuerda
 // entre sesiones en este navegador) y botón de pantalla completa, para proyectar en un
 // segundo monitor/TV con los números bien grandes mientras el sorteo corre.
+// Ventana "Números": todos los números cantados en el orden EXACTO en que salieron (el primero a la izquierda, el último resaltado).
+// Se dibuja con su propia capa fija (z-[70]) para que funcione también dentro de la pantalla completa del sorteador.
+function NumerosEnOrdenModal({ numerosExtraidos, onClose }) {
+  const lista = numerosExtraidos || [];
+  return (
+    <div className="fixed inset-0 z-[70] flex items-center justify-center p-4" style={{ background: 'rgba(0,0,0,.45)' }} onClick={onClose}>
+      <div className="relative w-full max-w-md rounded-xl p-4 max-h-[80vh] overflow-y-auto" style={{ background: 'linear-gradient(180deg,#fff2a8,#ffe27a)', border: '4px solid #e8c25a', color: '#8a0000' }} onClick={(e) => e.stopPropagation()}>
+        <button type="button" onClick={onClose} aria-label="Cerrar" className="absolute top-2 right-2 w-9 h-9 rounded-full flex items-center justify-center text-lg font-black" style={{ background: 'radial-gradient(circle at 35% 30%, #ffffff, #cfcfcf)', border: '2px solid #bdbdbd', color: '#555' }}>✕</button>
+        <h3 className="text-center font-black text-2xl mb-1">Números</h3>
+        <div className="text-center text-xs font-bold mb-3" style={{ color: '#7d0000' }}>
+          {lista.length ? `${lista.length} cantado${lista.length === 1 ? '' : 's'} de 75 · en orden de salida` : 'Todavía no ha salido ninguno'}
+        </div>
+        {!!lista.length && (
+          <p className="font-black text-xl leading-relaxed" style={{ overflowWrap: 'anywhere' }}>
+            {lista.map((n, i) => (
+              <span key={`${i}-${n}`}>
+                {i === lista.length - 1
+                  ? <span className="inline-block rounded-md px-1.5" style={{ background: '#8a0000', color: '#fff3c4' }}>{n}</span>
+                  : n}
+                {i < lista.length - 1 ? ', ' : ''}
+              </span>
+            ))}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function TableroCantador({ numerosExtraidos, onToggle, estado, onIniciar, onPausar, onReanudar, onDetener, ocupado, overlay, onPantallaCompleta, bloqueado, onToggleBloqueo, figuras, titulo }) {
   const [vertical, setVertical] = useState(() => { try { return localStorage.getItem('bingo_tablero_vertical') === '1'; } catch (e) { return false; } });
   const [pantallaCompleta, setPantallaCompleta] = useState(false);
@@ -3175,6 +3204,7 @@ function RelojVivo({ className, style }) {
 function TableroPantallaCompleta({ numerosExtraidos, onToggle, onClose, estado, onIniciar, onPausar, onReanudar, onDetener, ocupado, overlay, bloqueado, onToggleBloqueo, figuras, titulo }) {
   const marcados = new Set(numerosExtraidos);
   const bolaActual = numerosExtraidos.length ? numerosExtraidos[numerosExtraidos.length - 1] : null;
+  const [verNumeros, setVerNumeros] = useState(false);
   const elRef = useRef(null);
   useEffect(() => {
     const el = elRef.current;
@@ -3238,6 +3268,10 @@ function TableroPantallaCompleta({ numerosExtraidos, onToggle, onClose, estado, 
               <span className="text-yellow-100/80 text-[10px] px-1">Aquí aparecen las bolillas anteriores</span>
             )}
           </div>
+
+          <button type="button" onClick={() => setVerNumeros(true)} className="rounded-lg font-black py-2 px-2 active:scale-95 transition" style={{ background: ROJO, color: '#fff3c4', border: '2px solid #7d0000', fontSize: 'clamp(13px, 3.6vw, 18px)' }}>
+            Ver números
+          </button>
 
           {estado != null && (
             <div className="flex gap-1.5">
@@ -3327,6 +3361,7 @@ function TableroPantallaCompleta({ numerosExtraidos, onToggle, onClose, estado, 
         </div>
       </div>
       {overlay}
+      {verNumeros && <NumerosEnOrdenModal numerosExtraidos={numerosExtraidos} onClose={() => setVerNumeros(false)} />}
     </div>
   );
 }
@@ -6607,6 +6642,7 @@ function SorteoDrawPanel({ sorteoId, onClose }) {
 
   // Check "solo marcar lo que anuncio" (viene marcado por defecto en cada sorteo).
   const [guardandoSolo, setGuardandoSolo] = useState(false);
+  const [verNumeros, setVerNumeros] = useState(false);
   async function toggleSoloCantados() {
     setGuardandoSolo(true);
     try {
@@ -7086,6 +7122,10 @@ function SorteoDrawPanel({ sorteoId, onClose }) {
               <span>Permitir que los usuarios solo marquen los números que yo anuncio <span className="text-slate-500">(mientras cantas por el panel o el bot, no pueden marcar números que aún no salieron)</span></span>
             </label>
             <LlamadorBolas numerosExtraidos={sorteo.numerosExtraidos || []} />
+            <div className="flex justify-center">
+              <button type="button" onClick={() => setVerNumeros(true)} className="text-xs px-3 py-1.5 rounded-lg border border-slate-600 bg-slate-800/60 text-slate-200 hover:text-white hover:border-slate-500 transition">📜 Ver números en orden de salida</button>
+            </div>
+            {verNumeros && <NumerosEnOrdenModal numerosExtraidos={sorteo.numerosExtraidos || []} onClose={() => setVerNumeros(false)} />}
             {cantadorAbierto && (
               sorteo.estatus === 'en_juego' ? (
                 <>
