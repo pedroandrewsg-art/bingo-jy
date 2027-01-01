@@ -12435,11 +12435,238 @@ function Root() {
   return user.role === 'admin' ? <AdminApp /> : <UserApp />;
 }
 
+// Tarjeta personalizada de Feliz Año Nuevo 2027: se muestra UNA ÚNICA VEZ al jugador
+// la primera vez que abre el sistema (durante enero 2027) usando el logo y nombre de este bingo.
+const FELIZ_ANIO_2027_KEY = 'bingo_feliz_anio_2027_visto';
+const FELIZ_ANIO_2027_HASTA = Date.UTC(2027, 1, 1); // 1 de febrero de 2027 UTC
+
+function TarjetaFelizAnio2027() {
+  const { user, loading } = useAuth();
+  const settings = useSettings();
+  const [abierto, setAbierto] = useState(false);
+  const [logoError, setLogoError] = useState(false);
+  const evaluadoRef = useRef(false);
+
+  useEffect(() => {
+    if (loading || evaluadoRef.current) return;
+    evaluadoRef.current = true;
+    if (Date.now() >= FELIZ_ANIO_2027_HASTA) return;
+    if (user && user.role === 'admin') return;
+    try {
+      if (new URLSearchParams(window.location.search).get('ver') === 'chat') return;
+      if (localStorage.getItem(FELIZ_ANIO_2027_KEY) === '1') return;
+      localStorage.setItem(FELIZ_ANIO_2027_KEY, '1');
+      setAbierto(true);
+    } catch (e) { /* sin localStorage: no insistir */ }
+  }, [loading, user]);
+
+  useEffect(() => {
+    if (!abierto) return undefined;
+    const onKey = (e) => { if (e.key === 'Escape') setAbierto(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [abierto]);
+
+  const logoSrc = (settings && settings.logoUrl) || '/logo.png';
+  useEffect(() => { setLogoError(false); }, [logoSrc]);
+
+  if (!abierto) return null;
+
+  const nombreBingo = ((typeof document !== 'undefined' && document.title) || 'Nuestro Bingo').split('—')[0].split('|')[0].trim() || 'Nuestro Bingo';
+  const estrellas = [
+    { top: '7%', left: '10%', tam: 16, delay: '0s' },
+    { top: '13%', right: '11%', tam: 20, delay: '.5s' },
+    { top: '34%', left: '6%', tam: 12, delay: '1.1s' },
+    { top: '38%', right: '7%', tam: 14, delay: '.8s' },
+    { bottom: '20%', left: '9%', tam: 15, delay: '.3s' },
+    { bottom: '18%', right: '10%', tam: 13, delay: '1.4s' },
+  ];
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Feliz Año Nuevo 2027 de parte de ${nombreBingo}`}
+      onClick={() => setAbierto(false)}
+      style={{
+        position: 'fixed', inset: 0, zIndex: 9999,
+        background: 'rgba(5, 8, 22, 0.84)',
+        backdropFilter: 'blur(6px)',
+        WebkitBackdropFilter: 'blur(6px)',
+        display: 'flex', alignItems: 'center', justifyContent: 'center',
+        padding: 16,
+      }}
+    >
+      <style>{`
+        @keyframes feliz2027Entrada {
+          from { opacity: 0; transform: translateY(18px) scale(0.94); }
+          to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+        @keyframes feliz2027Brillo {
+          0%, 100% { opacity: 0.35; transform: scale(0.85) rotate(0deg); }
+          50% { opacity: 1; transform: scale(1.2) rotate(18deg); }
+        }
+        @keyframes feliz2027Pulso {
+          0%, 100% { box-shadow: 0 0 0 3px rgba(251,191,36,.35), 0 0 26px rgba(251,191,36,.45); }
+          50% { box-shadow: 0 0 0 6px rgba(253,224,71,.45), 0 0 36px rgba(253,224,71,.65); }
+        }
+        .feliz2027-card { animation: feliz2027Entrada .42s cubic-bezier(.22,1,.36,1) both; }
+        .feliz2027-star { animation: feliz2027Brillo 2.4s ease-in-out infinite; pointer-events: none; user-select: none; }
+        .feliz2027-logo { animation: feliz2027Pulso 3s ease-in-out infinite; }
+        @media (prefers-reduced-motion: reduce) {
+          .feliz2027-card, .feliz2027-star, .feliz2027-logo { animation: none !important; }
+        }
+      `}</style>
+      <div
+        className="feliz2027-card"
+        onClick={(e) => e.stopPropagation()}
+        style={{
+          position: 'relative',
+          width: '100%',
+          maxWidth: 420,
+          maxHeight: '92vh',
+          overflowY: 'auto',
+          borderRadius: 26,
+          padding: '28px 24px 24px',
+          textAlign: 'center',
+          color: '#f8fafc',
+          background: 'radial-gradient(circle at 50% 0%, rgba(251,191,36,0.22) 0%, rgba(23,22,66,0.96) 44%, #0b102c 100%)',
+          border: '2px solid rgba(251, 191, 36, 0.85)',
+          boxShadow: '0 0 46px rgba(251, 191, 36, 0.28), 0 24px 64px rgba(0, 0, 0, 0.72), inset 0 0 0 1px rgba(254, 243, 199, 0.18)',
+        }}
+      >
+        <button
+          type="button"
+          onClick={() => setAbierto(false)}
+          aria-label="Cerrar saludo de Año Nuevo"
+          style={{
+            position: 'absolute', top: 12, right: 12, width: 34, height: 34,
+            borderRadius: '50%', border: '1px solid rgba(251,191,36,0.45)',
+            background: 'rgba(15, 23, 42, 0.72)', color: '#fde68a',
+            fontSize: 16, fontWeight: 900, cursor: 'pointer',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+          }}
+        >✕</button>
+
+        {estrellas.map((st, i) => (
+          <span
+            key={i}
+            aria-hidden="true"
+            className="feliz2027-star"
+            style={{
+              position: 'absolute', top: st.top, left: st.left, right: st.right, bottom: st.bottom,
+              fontSize: st.tam, color: '#fde047', animationDelay: st.delay,
+              textShadow: '0 0 10px rgba(253,224,71,0.85)',
+            }}
+          >✦</span>
+        ))}
+
+        <div
+          style={{
+            display: 'inline-flex', alignItems: 'center', gap: 6,
+            padding: '5px 14px', borderRadius: 999,
+            background: 'rgba(251, 191, 36, 0.16)',
+            border: '1px solid rgba(253, 224, 71, 0.55)',
+            color: '#fde68a', fontSize: 11, fontWeight: 800,
+            letterSpacing: '0.16em', textTransform: 'uppercase',
+            marginBottom: 16,
+          }}
+        >
+          🎆 Bienvenido 2027 🎆
+        </div>
+
+        {!logoError && (
+          <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 14 }}>
+            <div
+              className="feliz2027-logo"
+              style={{
+                width: 90, height: 90, borderRadius: '50%', padding: 4,
+                background: 'linear-gradient(135deg, #fef08a, #f59e0b, #fde047)',
+                display: 'flex', alignItems: 'center', justifyContent: 'center',
+                overflow: 'hidden',
+              }}
+            >
+              <img
+                src={logoSrc}
+                alt={nombreBingo}
+                onError={() => setLogoError(true)}
+                style={{
+                  width: '100%', height: '100%', borderRadius: '50%',
+                  objectFit: 'cover', background: '#0f172a',
+                }}
+              />
+            </div>
+          </div>
+        )}
+
+        <div style={{ fontSize: 'clamp(1.15rem, 4.8vw, 1.45rem)', fontWeight: 800, color: '#fef3c7', letterSpacing: '0.02em', lineHeight: 1.2 }}>
+          ¡Feliz Año Nuevo
+        </div>
+        <div
+          style={{
+            fontSize: 'clamp(2.6rem, 12vw, 3.6rem)',
+            fontWeight: 900,
+            lineHeight: 1.05,
+            margin: '2px 0 12px',
+            background: 'linear-gradient(180deg, #fffbeb 0%, #fde047 45%, #f59e0b 100%)',
+            WebkitBackgroundClip: 'text',
+            WebkitTextFillColor: 'transparent',
+            filter: 'drop-shadow(0 4px 14px rgba(245,158,11,0.45))',
+          }}
+        >
+          2027!
+        </div>
+
+        <p style={{ fontSize: 15, lineHeight: 1.55, color: '#e2e8f0', margin: '0 auto 14px', maxWidth: 340 }}>
+          Gracias por ser parte de la familia de <strong style={{ color: '#fde047' }}>{nombreBingo}</strong>.
+          Que este nuevo año llegue lleno de salud, bendiciones, alegrías y muchísimos{' '}
+          <strong style={{ color: '#fde047' }}>¡BINGOS!</strong> para ti y los tuyos.
+        </p>
+
+        <div
+          style={{
+            height: 1,
+            width: '72%',
+            margin: '14px auto',
+            background: 'linear-gradient(90deg, transparent, rgba(251,191,36,0.7), transparent)',
+          }}
+        />
+
+        <div style={{ fontSize: 13, fontWeight: 700, color: '#fde68a', marginBottom: 18 }}>
+          🥂 Con cariño, el equipo de {nombreBingo}
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setAbierto(false)}
+          style={{
+            width: '100%',
+            padding: '13px 18px',
+            borderRadius: 16,
+            border: 'none',
+            background: 'linear-gradient(90deg, #f59e0b 0%, #fde047 50%, #f59e0b 100%)',
+            color: '#1c1917',
+            fontSize: 15,
+            fontWeight: 900,
+            letterSpacing: '0.03em',
+            textTransform: 'uppercase',
+            cursor: 'pointer',
+            boxShadow: '0 8px 24px rgba(245, 158, 11, 0.42)',
+          }}
+        >
+          🎉 ¡Gracias! Entrar al Bingo
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function App() {
   return (
     <AuthProvider>
       <SettingsProvider>
         <Root />
+        <TarjetaFelizAnio2027 />
       </SettingsProvider>
     </AuthProvider>
   );
