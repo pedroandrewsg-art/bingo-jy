@@ -12438,7 +12438,7 @@ function Root() {
 // Tarjeta personalizada de Feliz Año Nuevo 2027: se muestra UNA ÚNICA VEZ al jugador
 // la primera vez que abre el sistema (durante enero 2027) usando el logo y nombre de este bingo.
 const FELIZ_ANIO_2027_KEY = 'bingo_feliz_anio_2027_visto';
-const FELIZ_ANIO_2027_HASTA = Date.UTC(2027, 1, 1); // 1 de febrero de 2027 UTC
+const FELIZ_ANIO_2027_HASTA = Date.UTC(2027, 0, 16, 4, 0, 0); // Fin del 15 de enero de 2027 (hora Venezuela, UTC-4)
 
 function TarjetaFelizAnio2027() {
   const { user, loading } = useAuth();
